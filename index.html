@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KachaBazar - Multi-vendor Grocery App</title>
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- React & ReactDOM (Development) CDN -->
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <!-- Babel compiler to compile JSX live -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+
+  <div id="root"></div>
+
+  <!-- React JSX Logic script -->
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    // --- SEED INITIAL LOCAL DATABASE ---
+    const defaultProducts = [
+      { id: "p1", name: "Nazirshail Chal Premium (5kg)", category: "chal", price: 380, image: "🌾", shopId: "s1", desc: "Premium quality white polished rice from Dinajpur region." },
+      { id: "p2", name: "Premium Masur Dal (1kg)", category: "dal", price: 135, image: "🥣", shopId: "s1", desc: "High-protein unpolished red lentils." },
+      { id: "p3", name: "Radhuni Turmeric Powder (200g)", category: "moshla", price: 90, image: "🌶️", shopId: "s1", desc: "Pure grounded organic turmeric root." },
+      { id: "p4", name: "Almonds Nuts (250g)", category: "nuts", price: 280, image: "🥜", shopId: "s1", desc: "Raw fresh high-grade import almonds." },
+      { id: "p5", name: "Chia Seeds Organic (150g)", category: "seeds", price: 350, image: "🌱", shopId: "s1", desc: "Rich in omega-3 fatty acids nutritional seeds." },
+      { id: "p6", name: "Huggies Diaper Pant XL (40 Pcs)", category: "baby", price: 1150, image: "👶", shopId: "s2", desc: "Leak-proof comfortable diaper pants for babies." },
+      { id: "p7", name: "Fresh Rui Fish Whole (1.5 kg)", category: "meatfish", price: 420, image: "🐟", shopId: "s2", desc: "Sourced fresh from Padma river daily." },
+      { id: "p8", name: "Beef Bone-in Cut (1kg)", category: "meatfish", price: 750, image: "🥩", shopId: "s2", desc: "Fresh halal meat processed under hygienic conditions." },
+      { id: "p9", name: "Vim Liquid Dishwash (500ml)", category: "cleaning", price: 120, image: "🧼", shopId: "s1", desc: "Deep degreasing dishwashing liquid." },
+      { id: "p10", name: "Rupchanda Soyabean Oil (2L)", category: "cooking", price: 360, image: "🧴", shopId: "s1", desc: "Fortified pure edible soyabean cooking oil." }
+    ];
+
+    const defaultShops = [
+      { id: "s1", name: "Dhaka Mega Mart", ownerEmail: "shop1@amarpay.com", status: "approved" },
+      { id: "s2", name: "KachaBazar Fresh Outlet", ownerEmail: "shop2@amarpay.com", status: "approved" }
+    ];
+
+    const defaultUsers = [
+      { email: "admin@kacha.com", password: "123", name: "System Administrator", role: "admin", status: "active" },
+      { email: "customer@kacha.com", password: "123", name: "Rashedul Alam", role: "customer", status: "active" },
+      { email: "shop1@amarpay.com", password: "123", name: "Monirul Islam", role: "shop", status: "active" },
+      { email: "rider@kacha.com", password: "123", name: "Kamrul Hasan", role: "rider", status: "active", region: "Dhaka Central" }
+    ];
+
+    const defaultCoupons = [
+      { code: "SAVE15", discountPercent: 15, minAmount: 500 },
+      { code: "KACHAFREE", discountPercent: 10, minAmount: 200 }
+    ];
+
+    // Main App Component
+    function App() {
+      // Database States
+      const [users, setUsers] = useState(() => JSON.parse(localStorage.getItem("kb_users")) || defaultUsers);
+      const [shops, setShops] = useState(() => JSON.parse(localStorage.getItem("kb_shops")) || defaultShops);
+      const [products, setProducts] = useState(() => JSON.parse(localStorage.getItem("kb_products")) || defaultProducts);
+      const [coupons, setCoupons] = useState(() => JSON.parse(localStorage.getItem("kb_coupons")) || defaultCoupons);
+      const [orders, setOrders] = useState(() => JSON.parse(localStorage.getItem("kb_orders")) || []);
+
+      // Active Session States
+      const [currentUser, setCurrentUser] = useState(() => JSON.parse(localStorage.getItem("kb_active_user")) || null);
+      const [currentView, setCurrentView] = useState("home"); // home, login, signup, customer_dashboard, shop_dashboard, admin_dashboard, rider_dashboard
+      const [customerCategory, setCustomerCategory] = useState("all");
+      const [cart, setCart] = useState([]);
+      const [appliedCoupon, setAppliedCoupon] = useState(null);
+      const [couponError, setCouponError] = useState("");
+      
+      // Filter & Search
+      const [searchTerm, setSearchTerm] = useState("");
+
+      // Modals
+      const [showCheckoutModal, setShowCheckoutModal] = useState(false);
+      const [paymentMethod, setPaymentMethod] = useState("bkash");
+      const [paymentNumber, setPaymentNumber] = useState("");
+      const [paymentTxn, setPaymentTxn] = useState("");
+      const [deliveryAddress, setDeliveryAddress] = useState("");
+      const [deliveryRegion, setDeliveryRegion] = useState("Dhaka Central");
+
+      // Auth Forms Inputs
+      const [authEmail, setAuthEmail] = useState("");
+      const [authPassword, setAuthPassword] = useState("");
+      const [authName, setAuthName] = useState("");
+      const [authRole, setAuthRole] = useState("customer");
+      const [newShopName, setNewShopName] = useState("");
+      const [riderRegionInput, setRiderRegionInput] = useState("Dhaka Central");
+
+      // Merchant Product Add Input
+      const [newProdName, setNewProdName] = useState("");
+      const [newProdCat, setNewProdCat] = useState("chal");
+      const [newProdPrice, setNewProdPrice] = useState("");
+      const [newProdDesc, setNewProdDesc] = useState("");
+      const [newProdEmoji, setNewProdEmoji] = useState("🌾");
+
+      // Sync Database State with LocalStorage
+      useEffect(() => {
+        localStorage.setItem("kb_users", JSON.stringify(users));
+        localStorage.setItem("kb_shops", JSON.stringify(shops));
+        localStorage.setItem("kb_products", JSON.stringify(products));
+        localStorage.setItem("kb_coupons", JSON.stringify(coupons));
+        localStorage.setItem("kb_orders", JSON.stringify(orders));
+        localStorage.setItem("kb_active_user", JSON.stringify(currentUser));
+      }, [users, shops, products, coupons, orders, currentUser]);
+
+      // Route Management Helper
+      const navigateTo = (view) => {
+        setCurrentView(view);
+      };
+
+      const handleLogout = () => {
+        setCurrentUser(null);
+        setCart([]);
+        setAppliedCoupon(null);
+        navigateTo("home");
+      };
+
+      // Direct Role Login Helper (Useful for Testing)
+      const handleRoleDirectLogin = (email) => {
+        const found = users.find(u => u.email === email);
+        if (found) {
+          setCurrentUser(found);
+          if (found.role === 'admin') navigateTo("admin_dashboard");
+          else if (found.role === 'shop') navigateTo("shop_dashboard");
+          else if (found.role === 'rider') navigateTo("rider_dashboard");
+          else navigateTo("home");
+        }
+      };
+
+      const handleLoginSubmit = (e) => {
+        e.preventDefault();
+        const found = users.find(u => u.email === authEmail && u.password === authPassword);
+        if (found) {
+          if (found.status === "banned") {
+            alert("This account is restricted by administrator controls.");
+            return;
+          }
+          setCurrentUser(found);
+          setAuthEmail("");
+          setAuthPassword("");
+          if (found.role === "admin") navigateTo("admin_dashboard");
+          else if (found.role === "shop") navigateTo("shop_dashboard");
+          else if (found.role === "rider") navigateTo("rider_dashboard");
+          else navigateTo("home");
+        } else {
+          alert("Invalid Login Credentials.");
+        }
+      };
+
+      const handleSignupSubmit = (e) => {
+        e.preventDefault();
+        const found = users.find(u => u.email === authEmail);
+        if (found) {
+          alert("Account already exists with this email.");
+          return;
+        }
+
+        const newUser = {
+          email: authEmail,
+          password: authPassword,
+          name: authName,
+          role: authRole,
+          status: "active"
+        };
+
+        if (authRole === "shop") {
+          if (!newShopName) {
+            alert("Shop Name is mandatory for Merchant registration.");
+            return;
+          }
+          const newShop = {
+            id: "s_" + Date.now(),
+            name: newShopName,
+            ownerEmail: authEmail,
+            status: "pending" // Admin approval required
+          };
+          setShops([...shops, newShop]);
+        }
+
+        if (authRole === "rider") {
+          newUser.region = riderRegionInput;
+        }
+
+        setUsers([...users, newUser]);
+        alert("Account Created Successfully! Please Login.");
+        setAuthEmail("");
+        setAuthPassword("");
+        setAuthName("");
+        setNewShopName("");
+        navigateTo("login");
+      };
+
+      // --- CUSTOMER LOGIC ---
+      const handleAddToCart = (product) => {
+        const exist = cart.find(item => item.product.id === product.id);
+        if (exist) {
+          setCart(cart.map(item => item.product.id === product.id ? { ...item, qty: item.qty + 1 } : item));
+        } else {
+          setCart([...cart, { product, qty: 1 }]);
+        }
+      };
+
+      const handleQtyChange = (productId, amount) => {
+        const updated = cart.map(item => {
+          if (item.product.id === productId) {
+            const newQty = item.qty + amount;
+            return newQty > 0 ? { ...item, qty: newQty } : null;
+          }
+          return item;
+        }).filter(Boolean);
+        setCart(updated);
+      };
+
+      const handleApplyCoupon = (code) => {
+        const found = coupons.find(c => c.code.toUpperCase() === code.toUpperCase());
+        if (!found) {
+          setCouponError("Invalid Coupon Code.");
+          setAppliedCoupon(null);
+          return;
+        }
+        const cartTotal = cart.reduce((sum, item) => sum + (item.product.price * item.qty), 0);
+        if (cartTotal < found.minAmount) {
+          setCouponError(`Minimum order amount ৳${found.minAmount} required.`);
+          setAppliedCoupon(null);
+          return;
+        }
+        setCouponError("");
+        setAppliedCoupon(found);
+      };
+
+      const getCartTotals = () => {
+        const subtotal = cart.reduce((sum, item) => sum + (item.product.price * item.qty), 0);
+        const discount = appliedCoupon ? Math.round((subtotal * appliedCoupon.discountPercent) / 100) : 0;
+        const total = subtotal - discount;
+        return { subtotal, discount, total };
+      };
+
+      const handlePlaceOrder = (e) => {
+        e.preventDefault();
+        if (cart.length === 0) return;
+        if (!deliveryAddress) {
+          alert("Please specify a shipping delivery address.");
+          return;
+        }
+
+        const totals = getCartTotals();
+        const newOrder = {
+          id: "ord_" + Date.now().toString().slice(-6),
+          customerEmail: currentUser.email,
+          customerName: currentUser.name,
+          items: cart,
+          subtotal: totals.subtotal,
+          discount: totals.discount,
+          total: totals.total,
+          payment: {
+            method: paymentMethod,
+            number: paymentNumber,
+            txnId: paymentTxn
+          },
+          address: deliveryAddress,
+          region: deliveryRegion,
+          status: "pending_approval", // pending_approval, assigned, out_for_delivery, completed
+          rider: null,
+          date: new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+        };
+
+        setOrders([...orders, newOrder]);
+        setCart([]);
+        setAppliedCoupon(null);
+        setShowCheckoutModal(false);
+        setDeliveryAddress("");
+        setPaymentNumber("");
+        setPaymentTxn("");
+        alert("Your order has been placed successfully! Tracking state is pending merchant/admin dispatch.");
+      };
+
+      // --- MERCHANT / SHOP LOGIC ---
+      const activeShop = shops.find(s => s.ownerEmail === currentUser?.email);
+
+      const handleAddProduct = (e) => {
+        e.preventDefault();
+        if (!activeShop) return;
+        if (activeShop.status !== "approved") {
+          alert("Shop state is pending Approval. Product management is currently locked.");
+          return;
+        }
+
+        const newProduct = {
+          id: "p_" + Date.now(),
+          name: newProdName,
+          category: newProdCat,
+          price: parseInt(newProdPrice),
+          image: newProdEmoji,
+          shopId: activeShop.id,
+          desc: newProdDesc
+        };
+
+        setProducts([...products, newProduct]);
+        setNewProdName("");
+        setNewProdPrice("");
+        setNewProdDesc("");
+        alert("Product added successfully!");
+      };
+
+      const handleDeleteProduct = (prodId) => {
+        if (confirm("Are you sure you want to remove this product?")) {
+          setProducts(products.filter(p => p.id !== prodId));
+        }
+      };
+
+      // --- ADMIN LOGIC ---
+      const handleToggleUserPermission = (email) => {
+        setUsers(users.map(u => {
+          if (u.email === email && u.role !== "admin") {
+            return { ...u, status: u.status === "active" ? "banned" : "active" };
+          }
+          return u;
+        }));
+      };
+
+      const handleApproveShop = (shopId, approveStatus) => {
+        setShops(shops.map(s => {
+          if (s.id === shopId) {
+            return { ...s, status: approveStatus ? "approved" : "rejected" };
+          }
+          return s;
+        }));
+      };
+
+      const handleAssignRider = (orderId, riderEmail) => {
+        setOrders(orders.map(o => {
+          if (o.id === orderId) {
+            return { ...o, rider: riderEmail, status: "assigned" };
+          }
+          return o;
+        }));
+      };
+
+      // --- RIDER LOGIC ---
+      const handleUpdateOrderStatus = (orderId, nextStatus) => {
+        setOrders(orders.map(o => {
+          if (o.id === orderId) {
+            return { ...o, status: nextStatus };
+          }
+          return o;
+        }));
+      };
+
+      // Filters
+      const filteredProducts = products.filter(p => {
+        const matchesCat = customerCategory === "all" || p.category === customerCategory;
+        const matchesSearch = p.name.toLowerCase().includes(searchTerm.toLowerCase());
+        return matchesCat && matchesSearch;
+      });
+
+      return (
+        <div class="min-h-screen flex flex-col justify-between">
+          
+          {/* TOP BANNER ROLE SWITCH PANEL FOR DEMO SIMPLICITY */}
+          <div class="bg-indigo-900 text-white text-xs px-4 py-2 flex flex-wrap gap-2 justify-between items-center z-50 shadow-inner">
+            <span class="font-semibold tracking-wide"><i class="fa-solid fa-bolt text-amber-400 mr-1"></i> Demo Login Access Points:</span>
+            <div class="flex gap-2">
+              <button onClick={() => handleRoleDirectLogin("admin@kacha.com")} class="bg-indigo-700 hover:bg-indigo-600 px-2 py-1 rounded transition">Admin Login</button>
+              <button onClick={() => handleRoleDirectLogin("shop1@amarpay.com")} class="bg-pink-700 hover:bg-pink-600 px-2 py-1 rounded transition">Shop Owner Login</button>
+              <button onClick={() => handleRoleDirectLogin("customer@kacha.com")} class="bg-emerald-700 hover:bg-emerald-600 px-2 py-1 rounded transition">Customer Login</button>
+              <button onClick={() => handleRoleDirectLogin("rider@kacha.com")} class="bg-blue-700 hover:bg-blue-600 px-2 py-1 rounded transition">Rider Login</button>
+            </div>
+          </div>
+
+          {/* MAIN APPLICATION NAV BAR */}
+          <header class="sticky top-0 bg-white border-b border-slate-200 z-40 shadow-sm px-6 py-4 flex justify-between items-center">
+            <div onClick={() => navigateTo("home")} class="flex items-center space-x-2 cursor-pointer">
+              <span class="w-10 h-10 bg-emerald-600 rounded-xl flex items-center justify-center text-white text-xl font-bold shadow-md shadow-emerald-500/20">
+                <i class="fa-solid fa-basket-shopping"></i>
+              </span>
+              <div>
+                <h1 class="font-extrabold text-lg text-slate-800 tracking-tight leading-none">KachaBazar</h1>
+                <span class="text-[10px] text-slate-400 font-semibold tracking-wider uppercase">Grocery & Fresh Fruits</span>
+              </div>
+            </div>
+
+            <div class="flex items-center space-x-4">
+              {currentUser ? (
+                <div class="flex items-center space-x-3">
+                  <div class="text-right hidden sm:block">
+                    <p class="text-sm font-bold text-slate-700">{currentUser.name}</p>
+                    <p class="text-[10px] text-slate-400 uppercase font-black">{currentUser.role}</p>
+                  </div>
+                  
+                  {/* Dashboard Shortcuts Based on Active Roles */}
+                  {currentUser.role === 'admin' && (
+                    <button onClick={() => navigateTo("admin_dashboard")} class="text-xs bg-slate-100 border border-slate-200 text-slate-700 font-bold px-3 py-2 rounded-xl hover:bg-slate-200 transition"><i class="fa-solid fa-gauge mr-1"></i> Control Panel</button>
+                  )}
+                  {currentUser.role === 'shop' && (
+                    <button onClick={() => navigateTo("shop_dashboard")} class="text-xs bg-pink-50 border border-pink-200 text-pink-700 font-bold px-3 py-2 rounded-xl hover:bg-pink-100 transition"><i class="fa-solid fa-store mr-1"></i> My Shop</button>
+                  )}
+                  {currentUser.role === 'rider' && (
+                    <button onClick={() => navigateTo("rider_dashboard")} class="text-xs bg-blue-50 border border-blue-200 text-blue-700 font-bold px-3 py-2 rounded-xl hover:bg-blue-100 transition"><i class="fa-solid fa-truck-motorcycle mr-1"></i> Deliveries</button>
+                  )}
+                  {currentUser.role === 'customer' && (
+                    <button onClick={() => navigateTo("customer_dashboard")} class="text-xs bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold px-3 py-2 rounded-xl hover:bg-emerald-100 transition"><i class="fa-solid fa-clock-rotate-left mr-1"></i> My Orders</button>
+                  )}
+
+                  <button onClick={handleLogout} class="text-sm text-red-600 hover:text-red-700 font-semibold transition">
+                    <i class="fa-solid fa-arrow-right-from-bracket"></i>
+                  </button>
+                </div>
+              ) : (
+                <div class="space-x-2">
+                  <button onClick={() => navigateTo("login")} class="text-sm text-slate-600 hover:text-slate-800 font-bold px-4 py-2 transition">লগইন</button>
+                  <button onClick={() => navigateTo("signup")} class="text-sm bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl shadow transition">নিবন্ধন</button>
+                </div>
+              )}
+            </div>
+          </header>
+
+          {/* MAIN INTERACTIVE CORE WRAPPER */}
+          <main class="flex-grow">
+            
+            {/* === SCREEN: PUBLIC HOME / CUSTOMER MARKETPLACE === */}
+            {currentView === "home" && (
+              <div class="max-w-7xl mx-auto px-6 py-8 flex flex-col lg:flex-row gap-8">
+                
+                {/* Left Sidebar Categories */}
+                <aside class="w-full lg:w-64 shrink-0">
+                  <div class="bg-white rounded-2xl border border-slate-200 p-4 sticky top-24">
+                    <h3 class="font-bold text-slate-800 mb-4 px-2 uppercase text-xs tracking-wider text-slate-400">Categories</h3>
+                    <nav class="space-y-1">
+                      {[
+                        { id: "all", label: "সব আইটেম", icon: "fa-cubes" },
+                        { id: "chal", label: "চাল (Rice)", icon: "fa-seedling" },
+                        { id: "dal", label: "ডাল (Lentils)", icon: "fa-bowl-food" },
+                        { id: "moshla", label: "মসলা (Spices)", icon: "fa-pepper-hot" },
+                        { id: "nuts", label: "বাদাম (Nuts)", icon: "fa-leaf" },
+                        { id: "seeds", label: "বীজ (Seeds)", icon: "fa-spa" },
+                        { id: "baby", label: "বেবি কেয়ার", icon: "fa-baby" },
+                        { id: "meatfish", label: "মাছ ও মাংস", icon: "fa-drumstick-bite" },
+                        { id: "cleaning", label: "ক্লিনিং সামগ্রী", icon: "fa-pump-soap" },
+                        { id: "cooking", label: "রান্নার আইটেম", icon: "fa-cookie-pot" }
+                      ].map(cat => (
+                        <button
+                          key={cat.id}
+                          onClick={() => setCustomerCategory(cat.id)}
+                          class={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-left text-sm font-semibold transition ${customerCategory === cat.id ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'}`}
+                        >
+                          <i class={`fa-solid ${cat.icon} w-5 text-center`}></i>
+                          <span>{cat.label}</span>
+                        </button>
+                      ))}
+                    </nav>
+                  </div>
+                </aside>
+
+                {/* Main Shop Contents Grid */}
+                <section class="flex-grow">
+                  {/* Search and Promo */}
+                  <div class="bg-gradient-to-r from-emerald-800 to-teal-700 rounded-3xl p-6 mb-8 text-white relative overflow-hidden shadow-lg shadow-emerald-800/20">
+                    <div class="z-10 relative max-w-lg">
+                      <span class="text-[10px] uppercase font-black bg-white/20 tracking-widest px-2.5 py-1 rounded-full">New Coupons Added</span>
+                      <h2 class="text-2xl font-black mt-2 leading-tight">Fresh Produce & Fast Grocery Delivery Straight to Your Kitchen!</h2>
+                      <p class="text-xs text-emerald-100 mt-2">Use discount coupon <span class="bg-yellow-400 text-slate-950 px-2 py-0.5 rounded font-black">SAVE15</span> to get 15% instant reduction on orders over ৳500.</p>
+                      
+                      {/* Live search box */}
+                      <div class="mt-4 relative max-w-md">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400"><i class="fa-solid fa-magnifying-glass"></i></span>
+                        <input
+                          type="text"
+                          placeholder="Search rice, dal, spices, soap, oil..."
+                          value={searchTerm}
+                          onChange={(e) => setSearchTerm(e.target.value)}
+                          class="w-full pl-9 pr-4 py-2.5 bg-white rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm shadow-md"
+                        />
+                      </div>
+                    </div>
+                    <i class="fa-solid fa-lemon text-emerald-600/25 text-[150px] absolute -right-4 -bottom-4 transform rotate-12"></i>
+                  </div>
+
+                  <h2 class="text-lg font-bold text-slate-800 mb-6 uppercase tracking-wider">উপলব্ধ সামগ্রী ({filteredProducts.length})</h2>
+
+                  {filteredProducts.length === 0 ? (
+                    <div class="text-center py-12 bg-white rounded-2xl border border-slate-200">
+                      <p class="text-slate-500 text-sm">No items found matching criteria.</p>
+                    </div>
+                  ) : (
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                      {filteredProducts.map(p => {
+                        const originatingShop = shops.find(s => s.id === p.shopId);
+                        return (
+                          <div key={p.id} class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm flex flex-col justify-between hover:shadow-md transition">
+                            <div class="p-5">
+                              <span class="text-4xl">{p.image}</span>
+                              <h3 class="font-extrabold text-base text-slate-800 mt-3 leading-tight">{p.name}</h3>
+                              <p class="text-xs text-slate-400 mt-1 leading-relaxed h-10 overflow-hidden">{p.desc}</p>
+                              
+                              <div class="flex items-center space-x-1.5 mt-2">
+                                <span class="text-[10px] bg-slate-100 text-slate-500 font-bold px-2 py-0.5 rounded uppercase tracking-wider">
+                                  Category: {p.category}
+                                </span>
+                                {originatingShop && (
+                                  <span class="text-[10px] bg-pink-50 text-pink-700 font-bold px-2 py-0.5 rounded">
+                                    <i class="fa-solid fa-store mr-1"></i> {originatingShop.name}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div class="px-5 pb-5 pt-3 border-t border-slate-100 flex justify-between items-center bg-slate-50/50">
+                              <span class="text-lg font-black text-slate-800">৳ {p.price}</span>
+                              <button
+                                onClick={() => handleAddToCart(p)}
+                                class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition flex items-center space-x-1.5"
+                              >
+                                <i class="fa-solid fa-cart-plus"></i>
+                                <span>অ্যাড করুন</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
+                {/* Right Sticky Cart Panel View */}
+                <aside class="w-full lg:w-80 shrink-0">
+                  <div class="bg-white rounded-2xl border border-slate-200 p-5 sticky top-24 shadow-sm flex flex-col h-[600px] justify-between">
+                    <div>
+                      <h3 class="font-black text-slate-800 text-sm mb-4 uppercase tracking-wider flex items-center justify-between">
+                        <span>বাজার ব্যাগ (Cart)</span>
+                        <span class="bg-emerald-500 text-white text-xs px-2 py-0.5 rounded-full">{cart.reduce((sum, i) => sum + i.qty, 0)}</span>
+                      </h3>
+                      
+                      {/* Scrollable Cart Items */}
+                      <div class="space-y-3 h-[300px] overflow-y-auto no-scrollbar pr-1">
+                        {cart.length === 0 ? (
+                          <div class="text-center py-12 text-slate-400 text-xs flex flex-col items-center">
+                            <i class="fa-solid fa-basket-shopping text-3xl mb-2 text-slate-200"></i>
+                            <span>ব্যাগটি খালি রয়েছে।</span>
+                          </div>
+                        ) : (
+                          cart.map(item => (
+                            <div key={item.product.id} class="flex justify-between items-center border-b border-slate-100 pb-3">
+                              <div class="max-w-[150px]">
+                                <h4 class="text-xs font-bold text-slate-700 truncate">{item.product.name}</h4>
+                                <span class="text-slate-500 text-[11px] font-semibold">৳{item.product.price} x {item.qty}</span>
+                              </div>
+                              <div class="flex items-center space-x-2">
+                                <button onClick={() => handleQtyChange(item.product.id, -1)} class="w-6 h-6 bg-slate-100 rounded text-slate-600 text-xs font-bold">-</button>
+                                <span class="text-xs font-bold">{item.qty}</span>
+                                <button onClick={() => handleQtyChange(item.product.id, 1)} class="w-6 h-6 bg-slate-100 rounded text-slate-600 text-xs font-bold">+</button>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Cart Totals & Coupon Area */}
+                    <div class="border-t border-slate-150 pt-4 bg-white space-y-3">
+                      {/* Coupon Inputs */}
+                      <div>
+                        <div class="flex space-x-2">
+                          <input
+                            type="text"
+                            id="couponInput"
+                            placeholder="কুপন কোড"
+                            class="flex-grow px-3 py-1.5 bg-slate-100 border border-slate-200 text-xs rounded-lg focus:outline-none"
+                          />
+                          <button
+                            onClick={() => handleApplyCoupon(document.getElementById("couponInput").value)}
+                            class="bg-slate-800 text-white text-xs px-3 py-1.5 rounded-lg font-bold"
+                          >
+                            প্রয়োগ
+                          </button>
+                        </div>
+                        {couponError && <p class="text-red-500 text-[10px] mt-1 font-semibold">{couponError}</p>}
+                        {appliedCoupon && (
+                          <div class="flex justify-between items-center bg-emerald-50 text-emerald-800 px-2 py-1.5 rounded-lg mt-1.5 text-[10px] font-bold">
+                            <span>কুপন 적용: {appliedCoupon.code} (-{appliedCoupon.discountPercent}%)</span>
+                            <button onClick={() => setAppliedCoupon(null)} class="text-red-500 text-xs font-bold">&times;</button>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Line Item Totals */}
+                      <div class="space-y-1">
+                        <div class="flex justify-between text-xs text-slate-500">
+                          <span>উপ-মোট</span>
+                          <span>৳ {getCartTotals().subtotal}</span>
+                        </div>
+                        {getCartTotals().discount > 0 && (
+                          <div class="flex justify-between text-xs text-emerald-600">
+                            <span>ডিসকাউন্ট</span>
+                            <span>- ৳ {getCartTotals().discount}</span>
+                          </div>
+                        )}
+                        <div class="flex justify-between text-sm font-black text-slate-800 pt-1 border-t border-slate-100">
+                          <span>সর্বমোট</span>
+                          <span>৳ {getCartTotals().total}</span>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={() => {
+                          if (!currentUser) {
+                            alert("Please login as a customer to continue.");
+                            navigateTo("login");
+                            return;
+                          }
+                          if (currentUser.role !== "customer") {
+                            alert("Your role is not customer. Direct logins for testing are available at top bar.");
+                            return;
+                          }
+                          if (cart.length === 0) return;
+                          setShowCheckoutModal(true);
+                        }}
+                        disabled={cart.length === 0}
+                        class="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-bold py-3 rounded-xl transition"
+                      >
+                        চেকআউট করুন
+                      </button>
+                    </div>
+                  </div>
+                </aside>
+              </div>
+            )}
+
+            {/* === SCREEN: SIGN UP === */}
+            {currentView === "signup" && (
+              <div class="max-w-md mx-auto my-12 bg-white rounded-3xl border border-slate-200 p-8 shadow-md">
+                <h2 class="text-xl font-bold text-slate-800 text-center">নতুন অ্যাকাউন্ট নিবন্ধন করুন</h2>
+                <form onSubmit={handleSignupSubmit} class="mt-6 space-y-4">
+                  <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">নাম (Full Name)</label>
+                    <input type="text" required value={authName} onChange={(e) => setAuthName(e.target.value)} class="w-full px-4 py-2.5 border rounded-xl" placeholder="Md. Rahim" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">ইমেইল ঠিকানা (Email)</label>
+                    <input type="email" required value={authEmail} onChange={(e) => setAuthEmail(e.target.value)} class="w-full px-4 py-2.5 border rounded-xl" placeholder="example@gmail.com" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">পাসওয়ার্ড (Password)</label>
+                    <input type="password" required value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} class="w-full px-4 py-2.5 border rounded-xl" placeholder="••••••" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">ভূমিকা (App Role)</label>
+                    <select value={authRole} onChange={(e) => setAuthRole(e.target.value)} class="w-full px-4 py-2.5 border rounded-xl text-sm font-semibold text-slate-700 bg-white">
+                      <option value="customer">ক্রেতা (Customer)</option>
+                      <option value="shop">বিক্রেতা (Shop Owner)</option>
+                      <option value="rider">ডেলিভারিম্যান (Rider)</option>
+                    </select>
+                  </div>
+
+                  {/* Merchant Shop Title Field */}
+                  {authRole === "shop" && (
+                    <div class="bg-pink-50/50 p-4 rounded-xl border border-pink-100">
+                      <label class="block text-xs font-bold text-pink-700 uppercase tracking-wide mb-1">দোকানের নাম (Shop Name)</label>
+                      <input type="text" required value={newShopName} onChange={(e) => setNewShopName(e.target.value)} class="w-full px-4 py-2.5 border border-pink-200 rounded-xl" placeholder="Al-Madina Stores" />
+                    </div>
+                  )}
+
+                  {/* Rider operational Region field */}
+                  {authRole === "rider" && (
+                    <div class="bg-blue-50/50 p-4 rounded-xl border border-blue-100">
+                      <label class="block text-xs font-bold text-blue-700 uppercase tracking-wide mb-1">ডেলিভারি অঞ্চল (Region)</label>
+                      <select value={riderRegionInput} onChange={(e) => setRiderRegionInput(e.target.value)} class="w-full px-4 py-2.5 border border-blue-200 rounded-xl text-sm font-bold bg-white text-blue-800">
+                        <option value="Dhaka Central">Dhaka Central</option>
+                        <option value="Mirpur Region">Mirpur Region</option>
+                        <option value="Uttara Sector">Uttara Sector</option>
+                        <option value="Chittagong Port">Chittagong Port</option>
+                      </select>
+                    </div>
+                  )}
+
+                  <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl shadow transition">অ্যাকাউন্ট তৈরি করুন</button>
+                </form>
+                <p class="text-xs text-slate-400 text-center mt-4">পূর্বেই কি কোনো অ্যাকাউন্ট রয়েছে? <button onClick={() => navigateTo("login")} class="text-emerald-600 font-bold hover:underline">লগইন করুন</button></p>
+              </div>
+            )}
+
+            {/* === SCREEN: LOGIN === */}
+            {currentView === "login" && (
+              <div class="max-w-md mx-auto my-12 bg-white rounded-3xl border border-slate-200 p-8 shadow-md">
+                <h2 class="text-xl font-bold text-slate-800 text-center">অ্যাকাউন্টে লগইন করুন</h2>
+                <form onSubmit={handleLoginSubmit} class="mt-6 space-y-4">
+                  <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">ইমেইল ঠিকানা (Email)</label>
+                    <input type="email" required value={authEmail} onChange={(e) => setAuthEmail(e.target.value)} class="w-full px-4 py-2.5 border rounded-xl" placeholder="example@gmail.com" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">পাসওয়ার্ড (Password)</label>
+                    <input type="password" required value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} class="w-full px-4 py-2.5 border rounded-xl" placeholder="••••••" />
+                  </div>
+                  <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl shadow transition">লগইন করুন</button>
+                </form>
+                <p class="text-xs text-slate-400 text-center mt-4">নতুন গ্রাহক? <button onClick={() => navigateTo("signup")} class="text-emerald-600 font-bold hover:underline">নিবন্ধন করুন</button></p>
+              </div>
+            )}
+
+            {/* === DASHBOARD: CUSTOMER === */}
+            {currentView === "customer_dashboard" && (
+              <div class="max-w-4xl mx-auto px-6 py-8">
+                <div class="flex justify-between items-center mb-6">
+                  <h2 class="text-2xl font-black text-slate-800"><i class="fa-solid fa-clock-rotate-left mr-2 text-emerald-600"></i> আপনার অর্ডার বিবরণী</h2>
+                  <button onClick={() => navigateTo("home")} class="text-sm bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold px-4 py-2 rounded-xl transition">মার্কেটপ্লেস</button>
+                </div>
+
+                {orders.filter(o => o.customerEmail === currentUser?.email).length === 0 ? (
+                  <div class="text-center py-12 bg-white border border-slate-200 rounded-3xl">
+                    <p class="text-slate-500 text-sm">You haven't placed any orders yet.</p>
+                  </div>
+                ) : (
+                  <div class="space-y-6">
+                    {orders.filter(o => o.customerEmail === currentUser?.email).map(order => (
+                      <div key={order.id} class="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm">
+                        {/* Order Header */}
+                        <div class="bg-slate-50 px-6 py-4 border-b border-slate-150 flex flex-wrap justify-between items-center gap-3">
+                          <div>
+                            <span class="text-xs font-bold text-slate-400">Order ID: #{order.id}</span>
+                            <h3 class="text-sm font-extrabold text-slate-700">তারিখ: {order.date}</h3>
+                          </div>
+                          <div class="flex items-center space-x-2">
+                            <span class="text-xs font-bold text-slate-500 bg-slate-100 border px-3 py-1 rounded-full uppercase">Payment: {order.payment.method}</span>
+                            <span class={`text-xs font-black px-3 py-1 rounded-full uppercase border ${
+                              order.status === "pending_approval" ? 'bg-amber-50 border-amber-200 text-amber-700' :
+                              order.status === "assigned" ? 'bg-blue-50 border-blue-200 text-blue-700' :
+                              order.status === "out_for_delivery" ? 'bg-purple-50 border-purple-200 text-purple-700' :
+                              'bg-emerald-50 border-emerald-200 text-emerald-700'
+                            }`}>
+                              Status: {order.status === "pending_approval" ? "অপেক্ষমান" : order.status === "assigned" ? "রাইডার নির্ধারিত" : order.status === "out_for_delivery" ? "ডেলিভারি পথে" : "সম্পন্ন"}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Order Items */}
+                        <div class="p-6 divide-y divide-slate-100">
+                          {order.items.map((it, idx) => (
+                            <div key={idx} class="flex justify-between items-center py-3">
+                              <div class="flex items-center space-x-3">
+                                <span class="text-2xl">{it.product.image}</span>
+                                <div>
+                                  <h4 class="text-xs font-extrabold text-slate-800">{it.product.name}</h4>
+                                  <p class="text-[10px] text-slate-400">৳ {it.product.price} x {it.qty}</p>
+                                </div>
+                              </div>
+                              <span class="text-xs font-bold text-slate-800">৳ {it.product.price * it.qty}</span>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Totals Section */}
+                        <div class="bg-slate-50/50 px-6 py-4 border-t border-slate-100 flex justify-between items-center">
+                          <p class="text-xs text-slate-400">অঞ্চল: <span class="font-bold text-slate-600">{order.region}</span></p>
+                          <div class="text-right">
+                            <span class="text-xs text-slate-500">মোট পরিশোধিতব্য: </span>
+                            <span class="text-base font-black text-slate-800">৳ {order.total}</span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* === DASHBOARD: SHOP OWNER === */}
+            {currentView === "shop_dashboard" && (
+              <div class="max-w-5xl mx-auto px-6 py-8">
+                {activeShop ? (
+                  <div>
+                    {/* Header */}
+                    <div class="flex flex-col md:flex-row justify-between items-start md:items-center bg-white border border-slate-200 rounded-3xl p-6 mb-8 shadow-sm">
+                      <div>
+                        <h2 class="text-2xl font-black text-slate-800"><i class="fa-solid fa-store text-pink-600 mr-2"></i> {activeShop.name}</h2>
+                        <span class="text-xs text-slate-400">মালিক: {currentUser.name} ({currentUser.email})</span>
+                      </div>
+                      <div class="mt-3 md:mt-0 flex items-center space-x-2">
+                        <span class={`text-xs font-black px-3 py-1 rounded-full uppercase border ${
+                          activeShop.status === "approved" ? "bg-emerald-50 border-emerald-200 text-emerald-700" : "bg-amber-50 border-amber-200 text-amber-700"
+                        }`}>
+                          দোকানের স্থিতি: {activeShop.status === "approved" ? "অনুমোদিত" : "অপেক্ষমান"}
+                        </span>
+                      </div>
+                    </div>
+
+                    {activeShop.status !== "approved" ? (
+                      <div class="text-center py-12 bg-white rounded-3xl border border-slate-200">
+                        <i class="fa-solid fa-clock text-4xl text-amber-500 mb-3 animate-pulse"></i>
+                        <h3 class="font-bold text-slate-700">দোকানটি অনুমোদনের অপেক্ষায় রয়েছে।</h3>
+                        <p class="text-xs text-slate-400 mt-1">সিস্টেম অ্যাডমিন অনুমোদনের পর আপনি পণ্য বিক্রি শুরু করতে পারবেন।</p>
+                      </div>
+                    ) : (
+                      <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                        {/* Add Product Form Column */}
+                        <div class="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm h-fit">
+                          <h3 class="font-extrabold text-base text-slate-800 mb-4 pb-2 border-b border-slate-100">নতুন পণ্য যোগ করুন</h3>
+                          <form onSubmit={handleAddProduct} class="space-y-4">
+                            <div>
+                              <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">পণ্যর নাম (Product Name)</label>
+                              <input type="text" required value={newProdName} onChange={(e) => setNewProdName(e.target.value)} class="w-full px-4 py-2 border rounded-xl text-sm" placeholder="Premium Miniket Rice" />
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                              <div>
+                                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">ক্যাটাগরি</label>
+                                <select value={newProdCat} onChange={(e) => setNewProdCat(e.target.value)} class="w-full px-4 py-2 border rounded-xl text-sm bg-white text-slate-700">
+                                  <option value="chal">চাল</option>
+                                  <option value="dal">ডাল</option>
+                                  <option value="moshla">মসলা</option>
+                                  <option value="nuts">বাদাম</option>
+                                  <option value="seeds">বীজ</option>
+                                  <option value="baby">বেবি কেয়ার</option>
+                                  <option value="meatfish">মাছ ও মাংস</option>
+                                  <option value="cleaning">ক্লিনিং সামগ্রী</option>
+                                  <option value="cooking">রান্নার সামগ্রী</option>
+                                </select>
+                              </div>
+                              <div>
+                                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">মূল্য (BDT)</label>
+                                <input type="number" required value={newProdPrice} onChange={(e) => setNewProdPrice(e.target.value)} class="w-full px-4 py-2 border rounded-xl text-sm" placeholder="৳" />
+                              </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                              <div>
+                                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">আইকন ইমোজি</label>
+                                <select value={newProdEmoji} onChange={(e) => setNewProdEmoji(e.target.value)} class="w-full px-4 py-2 border rounded-xl text-sm bg-white text-slate-700">
+                                  <option value="🌾">🌾 ধান/চাল</option>
+                                  <option value="🥣">🥣 বাটি/ডাল</option>
+                                  <option value="🌶️">🌶️ মসলা</option>
+                                  <option value="🥜">🥜 বাদাম</option>
+                                  <option value="🌱">🌱 বীজ</option>
+                                  <option value="👶">👶 বেবি</option>
+                                  <option value="🐟">🐟 মাছ</option>
+                                  <option value="🥩">🥩 মাংস</option>
+                                  <option value="🧼">🧼 সাবান</option>
+                                  <option value="🧴">🧴 তেল/রান্না</option>
+                                </select>
+                              </div>
+                            </div>
+                            <div>
+                              <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">বর্ণনা (Description)</label>
+                              <textarea value={newProdDesc} onChange={(e) => setNewProdDesc(e.target.value)} class="w-full px-4 py-2 border rounded-xl text-sm h-20" placeholder="Product details..."></textarea>
+                            </div>
+                            <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl transition">পণ্য আপলোড করুন</button>
+                          </form>
+                        </div>
+
+                        {/* List Shop Inventory Column */}
+                        <div class="lg:col-span-2 bg-white rounded-3xl border border-slate-200 p-6 shadow-sm">
+                          <h3 class="font-extrabold text-base text-slate-800 mb-4 pb-2 border-b border-slate-100">বর্তমান পণ্য স্টক</h3>
+                          <div class="space-y-3">
+                            {products.filter(p => p.shopId === activeShop.id).length === 0 ? (
+                              <p class="text-slate-400 text-xs text-center py-6">No products uploaded yet.</p>
+                            ) : (
+                              products.filter(p => p.shopId === activeShop.id).map(p => (
+                                <div key={p.id} class="flex items-center justify-between border-b pb-3 border-slate-100">
+                                  <div class="flex items-center space-x-3">
+                                    <span class="text-3xl">{p.image}</span>
+                                    <div>
+                                      <h4 class="text-sm font-bold text-slate-700">{p.name}</h4>
+                                      <span class="text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded uppercase font-black">{p.category}</span>
+                                    </div>
+                                  </div>
+                                  <div class="flex items-center space-x-4">
+                                    <span class="text-sm font-bold text-slate-800">৳ {p.price}</span>
+                                    <button onClick={() => handleDeleteProduct(p.id)} class="text-red-500 hover:text-red-600 text-sm font-bold"><i class="fa-solid fa-trash-can"></i></button>
+                                  </div>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div class="text-center py-12 bg-white rounded-3xl border border-slate-200">
+                    <p class="text-slate-500">Error: No linked shop found for this account.</p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* === DASHBOARD: RIDER === */}
+            {currentView === "rider_dashboard" && (
+              <div class="max-w-4xl mx-auto px-6 py-8">
+                <div class="bg-gradient-to-r from-blue-800 to-indigo-700 text-white rounded-3xl p-6 mb-8 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center">
+                  <div>
+                    <h2 class="text-2xl font-black"><i class="fa-solid fa-truck-motorcycle mr-2"></i> রাইডার ড্যাশবোর্ড</h2>
+                    <p class="text-xs text-blue-100 mt-1">Rider: {currentUser.name} ({currentUser.email})</p>
+                  </div>
+                  <span class="bg-white/20 px-3 py-1.5 rounded-xl text-xs font-bold mt-2 md:mt-0">অঞ্চল: {currentUser.region}</span>
+                </div>
+
+                <h3 class="font-extrabold text-base text-slate-800 mb-4 pb-1 border-b">আপনার নির্ধারিত ডেলিভারিসমূহ</h3>
+                {orders.filter(o => o.rider === currentUser.email).length === 0 ? (
+                  <div class="text-center py-12 bg-white border border-slate-200 rounded-3xl">
+                    <p class="text-slate-500 text-sm">No orders assigned in your account yet.</p>
+                  </div>
+                ) : (
+                  <div class="space-y-6">
+                    {orders.filter(o => o.rider === currentUser.email).map(order => (
+                      <div key={order.id} class="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm">
+                        <div class="bg-slate-50 px-6 py-4 border-b flex justify-between items-center flex-wrap gap-2">
+                          <div>
+                            <span class="text-xs font-bold text-slate-400">Order ID: #{order.id}</span>
+                            <h4 class="text-xs font-extrabold text-slate-600">ক্রেতা: {order.customerName}</h4>
+                          </div>
+                          <div class="flex items-center space-x-2">
+                            <span class="text-xs font-bold text-slate-500 bg-slate-100 border px-2 py-0.5 rounded">অঞ্চল: {order.region}</span>
+                            <span class="text-sm font-black text-slate-800">৳ {order.total}</span>
+                          </div>
+                        </div>
+
+                        {/* Customer Delivery info */}
+                        <div class="p-6">
+                          <p class="text-xs text-slate-500 font-bold">শিপিং ঠিকানা: <span class="text-slate-700 font-semibold">{order.address}</span></p>
+                          <div class="mt-4 flex items-center space-x-2">
+                            {order.status === "assigned" && (
+                              <button
+                                onClick={() => handleUpdateOrderStatus(order.id, "out_for_delivery")}
+                                class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-2 rounded-xl transition"
+                              >
+                                ডেলিভারির পথে রওনা হন
+                              </button>
+                            )}
+                            {order.status === "out_for_delivery" && (
+                              <button
+                                onClick={() => handleUpdateOrderStatus(order.id, "completed")}
+                                class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2 rounded-xl transition"
+                              >
+                                ডেলিভারি সম্পন্ন করুন
+                              </button>
+                            )}
+                            {order.status === "completed" && (
+                              <span class="text-emerald-700 text-xs bg-emerald-50 border border-emerald-200 font-bold px-3 py-1.5 rounded-lg flex items-center">
+                                <i class="fa-solid fa-circle-check mr-1.5"></i> ডেলিভারি সফলভাবে সম্পন্ন হয়েছে
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* === DASHBOARD: SYSTEM ADMIN === */}
+            {currentView === "admin_dashboard" && (
+              <div class="max-w-6xl mx-auto px-6 py-8">
+                <div class="bg-slate-800 text-white rounded-3xl p-6 mb-8 shadow-sm">
+                  <h2 class="text-2xl font-black"><i class="fa-solid fa-shield-halved text-amber-500 mr-2"></i> কন্ট্রোল প্যানেল (Administrator Panel)</h2>
+                  <p class="text-xs text-slate-300 mt-1">Manage users, approve vendors, assign regional riders, and remove listings.</p>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                  
+                  {/* Vendor Shop Approvals Block */}
+                  <div class="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm">
+                    <h3 class="font-extrabold text-base text-slate-800 mb-4 pb-2 border-b"><i class="fa-solid fa-store text-pink-500 mr-2"></i> শপ রিকোয়েস্ট অনুমোদন</h3>
+                    <div class="space-y-4">
+                      {shops.filter(s => s.status === "pending").length === 0 ? (
+                        <p class="text-slate-400 text-xs py-4 text-center">No pending shop requests available.</p>
+                      ) : (
+                        shops.filter(s => s.status === "pending").map(s => (
+                          <div key={s.id} class="bg-slate-50 p-4 border rounded-2xl flex flex-wrap justify-between items-center gap-3">
+                            <div>
+                              <h4 class="text-sm font-extrabold text-slate-800">{s.name}</h4>
+                              <p class="text-[10px] text-slate-400">মালিক: {s.ownerEmail}</p>
+                            </div>
+                            <div class="flex space-x-2">
+                              <button onClick={() => handleApproveShop(s.id, true)} class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl transition">অনুমোদন</button>
+                              <button onClick={() => handleApproveShop(s.id, false)} class="bg-red-600 hover:bg-red-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl transition">প্রত্যাখ্যান</button>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+
+                    <h3 class="font-extrabold text-base text-slate-800 mb-4 mt-8 pb-2 border-b"><i class="fa-solid fa-circle-check text-emerald-500 mr-2"></i> অনুমোদিত দোকানসমূহ</h3>
+                    <div class="space-y-2">
+                      {shops.filter(s => s.status === "approved").map(s => (
+                        <div key={s.id} class="flex justify-between items-center text-xs py-2 border-b">
+                          <span class="font-bold text-slate-700">{s.name}</span>
+                          <span class="text-slate-400">{s.ownerEmail}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Rider dispatch and routing block */}
+                  <div class="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm">
+                    <h3 class="font-extrabold text-base text-slate-800 mb-4 pb-2 border-b"><i class="fa-solid fa-route text-blue-500 mr-2"></i> রাইডার ডেসপ্যাচ ম্যানেজমেন্ট</h3>
+                    <div class="space-y-4">
+                      {orders.filter(o => o.status === "pending_approval").length === 0 ? (
+                        <p class="text-slate-400 text-xs py-4 text-center">No incoming orders to assign.</p>
+                      ) : (
+                        orders.filter(o => o.status === "pending_approval").map(o => {
+                          const availableRiders = users.filter(u => u.role === "rider" && u.region === o.region && u.status === "active");
+                          return (
+                            <div key={o.id} class="bg-slate-50 p-4 border rounded-2xl space-y-3">
+                              <div class="flex justify-between items-start">
+                                <div>
+                                  <h4 class="text-xs font-extrabold text-slate-800">অর্ডার আইডি: #{o.id}</h4>
+                                  <p class="text-[10px] text-slate-400">অঞ্চল: {o.region}</p>
+                                </div>
+                                <span class="text-xs font-black text-slate-800">৳ {o.total}</span>
+                              </div>
+                              
+                              <div class="pt-2 border-t flex flex-col space-y-2">
+                                <label class="text-[10px] font-bold text-slate-500 uppercase">উপলব্ধ রাইডার নির্বাচন করুন</label>
+                                {availableRiders.length === 0 ? (
+                                  <p class="text-[10px] text-red-500 font-semibold">No active riders located in region: {o.region}. Please register a rider first.</p>
+                                ) : (
+                                  <div class="flex space-x-2">
+                                    <select id={`riderSelect_${o.id}`} class="flex-grow text-xs px-3 py-1.5 border rounded-lg bg-white">
+                                      {availableRiders.map(r => (
+                                        <option key={r.email} value={r.email}>{r.name}</option>
+                                      ))}
+                                    </select>
+                                    <button
+                                      onClick={() => {
+                                        const riderEmail = document.getElementById(`riderSelect_${o.id}`).value;
+                                        handleAssignRider(o.id, riderEmail);
+                                      }}
+                                      class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg"
+                                    >
+                                      নির্ধারণ
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+
+                </div>
+
+                {/* User Access and Bans Block */}
+                <div class="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm mt-8">
+                  <h3 class="font-extrabold text-base text-slate-800 mb-4 pb-2 border-b"><i class="fa-solid fa-users text-purple-500 mr-2"></i> ব্যবহারকারীর অ্যাক্সেস কন্ট্রোল</h3>
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                      <thead>
+                        <tr class="border-b bg-slate-50 text-slate-400">
+                          <th class="py-3 px-4">নাম</th>
+                          <th class="py-3 px-4">ইমেইল</th>
+                          <th class="py-3 px-4">ভূমিকা</th>
+                          <th class="py-3 px-4">অবস্থা</th>
+                          <th class="py-3 px-4 text-right">পদক্ষেপ</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {users.map(u => (
+                          <tr key={u.email} class="border-b hover:bg-slate-50">
+                            <td class="py-3 px-4 font-bold text-slate-700">{u.name}</td>
+                            <td class="py-3 px-4 text-slate-500">{u.email}</td>
+                            <td class="py-3 px-4 uppercase font-black text-[10px] text-indigo-700">{u.role}</td>
+                            <td class="py-3 px-4">
+                              <span class={`px-2 py-0.5 rounded text-[10px] font-bold ${u.status === "active" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>
+                                {u.status}
+                              </span>
+                            </td>
+                            <td class="py-3 px-4 text-right">
+                              {u.role !== "admin" && (
+                                <button
+                                  onClick={() => handleToggleUserPermission(u.email)}
+                                  class={`text-[10px] font-bold px-3 py-1 rounded-lg transition ${
+                                    u.status === "active" ? "bg-red-50 text-red-600 hover:bg-red-100" : "bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
+                                  }`}
+                                >
+                                  {u.status === "active" ? "Ban Access" : "Grant Access"}
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+              </div>
+            )}
+
+          </main>
+
+          {/* CHECKOUT MODAL WINDOW COMPONENT FOR PAYMENT VERIFICATION */}
+          {showCheckoutModal && (
+            <div class="fixed inset-0 bg-slate-900/60 z-50 backdrop-blur-sm flex items-center justify-center p-4">
+              <div class="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-6 shadow-2xl relative">
+                <button onClick={() => setShowCheckoutModal(false)} class="absolute right-4 top-4 text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
+                <h3 class="font-extrabold text-base text-slate-800 mb-4">পেমেন্ট ও শিপিং বিবরণী</h3>
+                
+                <form onSubmit={handlePlaceOrder} class="space-y-4">
+                  {/* Delivery Location Section */}
+                  <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">ডেলিভারি ঠিকানা</label>
+                    <textarea
+                      required
+                      value={deliveryAddress}
+                      onChange={(e) => setDeliveryAddress(e.target.value)}
+                      class="w-full px-4 py-2 border rounded-xl text-xs h-16"
+                      placeholder="Flat 4B, Road 12, Mirpur 10, Dhaka"
+                    ></textarea>
+                  </div>
+
+                  <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">ডেলিভারি অঞ্চল (Region Control)</label>
+                    <select value={deliveryRegion} onChange={(e) => setDeliveryRegion(e.target.value)} class="w-full px-4 py-2 border rounded-xl text-xs bg-white text-slate-700">
+                      <option value="Dhaka Central">Dhaka Central</option>
+                      <option value="Mirpur Region">Mirpur Region</option>
+                      <option value="Uttara Sector">Uttara Sector</option>
+                      <option value="Chittagong Port">Chittagong Port</option>
+                    </select>
+                  </div>
+
+                  {/* Dynamic Mobile Banking Payments Selection */}
+                  <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">পেমেন্ট পদ্ধতি</label>
+                    <div class="grid grid-cols-3 gap-2 mt-1">
+                      {[
+                        { id: "bkash", label: "bKash", color: "text-pink-600 border-pink-200" },
+                        { id: "nagad", label: "Nagad", color: "text-orange-600 border-orange-200" },
+                        { id: "cod", label: "Cash on Delivery", color: "text-slate-600 border-slate-200" }
+                      ].map(pay => (
+                        <label key={pay.id} class="flex flex-col items-center p-2 border rounded-xl cursor-pointer hover:bg-slate-50">
+                          <input
+                            type="radio"
+                            name="payment"
+                            value={pay.id}
+                            checked={paymentMethod === pay.id}
+                            onChange={() => setPaymentMethod(pay.id)}
+                            class="text-emerald-600 focus:ring-emerald-500 text-xs"
+                          />
+                          <span class="text-[10px] font-black mt-1">{pay.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Display fields only if Mobile Banking options are selected */}
+                  {paymentMethod !== "cod" && (
+                    <div class="bg-slate-50 p-4 rounded-xl border space-y-3">
+                      <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">মোবাইল ব্যাংকিং নম্বর</label>
+                        <input
+                          type="tel"
+                          required
+                          value={paymentNumber}
+                          onChange={(e) => setPaymentNumber(e.target.value)}
+                          placeholder="01XXXXXXXXX"
+                          class="w-full px-3 py-2 border rounded-lg text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">ট্রানজেকশন আইডি (TrxID)</label>
+                        <input
+                          type="text"
+                          required
+                          value={paymentTxn}
+                          onChange={(e) => setPaymentTxn(e.target.value)}
+                          placeholder="TRX782HJA"
+                          class="w-full px-3 py-2 border rounded-lg text-xs"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Summary Footer */}
+                  <div class="pt-4 border-t border-slate-100 flex justify-between items-center text-xs font-bold">
+                    <span class="text-slate-500">পরিশোধিতব্য মোট পরিমাণ:</span>
+                    <span class="text-base font-black text-slate-800">৳ {getCartTotals().total}</span>
+                  </div>
+
+                  <button
+                    type="submit"
+                    class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl transition shadow-md"
+                  >
+                    অর্ডার নিশ্চিত করুন
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* GLOBAL FOOTER BRAND BAR */}
+          <footer class="bg-white border-t border-slate-200 py-6 text-center text-slate-400 text-xs shrink-0">
+            <p>&copy; {new Date().getFullYear()} KachaBazar Delivery Service. Sourced clean, delivered fast.</p>
+          </footer>
+        </div>
+      );
+    }
+
+    // Render App
+    const container = document.getElementById('root');
+    const root = ReactDOM.createRoot(container);
+    root.render(<App />);
+  </script>
+</body>
+</html>
